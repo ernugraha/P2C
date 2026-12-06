@@ -10,8 +10,13 @@
 <title>P2C Controller</title>
 <style>
   :root {
-    /* Everything is sized from --u so the layout scales with the screen. */
-    --u: min(1vh, 0.5vw);
+    /* Everything is sized from --u so the layout scales with the screen.
+       --w/--h/--u are overwritten by fitViewport() in the script below with the
+       *visible* size of the page. 100vh on mobile Chrome is the height WITHOUT the
+       address bar, and the layout viewport can stay at its portrait height after
+       rotating, so plain vh/% would push controls below the screen edge. */
+    --w: 100dvw; --h: 100dvh;
+    --u: min(1dvh, 0.5dvw);
     --bg: #111318; --panel: #1b1f27; --panel2: #2a3040; --line: #3a4152;
     --fg: #e8eaf0; --dim: #8b93a5; --accent: #4f8cff;
   }
@@ -23,8 +28,16 @@
     overflow: hidden; overscroll-behavior: none; touch-action: none;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
-  #pad { position: fixed; inset: 0; }
+  #pad { position: fixed; overflow: hidden;
+    left: env(safe-area-inset-left, 0px); top: env(safe-area-inset-top, 0px);
+    width: calc(var(--w) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    height: calc(var(--h) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
   .ctl { position: absolute; transform: translate(-50%, -50%); }
+  /* Wrapper boxes must never swallow touches meant for the control underneath
+     (e.g. the square #faces box used to cover the right stick); only the real
+     buttons/surfaces receive touches. */
+  #faces, #mid, .util, .pill { pointer-events: none; }
+  .face, .pill-btn, .util button { pointer-events: auto; }
 
   /* status pill */
   .pill { position: absolute; left: 50%; top: 7%; transform: translateX(-50%);
@@ -83,17 +96,18 @@
     background: var(--panel); color: var(--dim); font-size: calc(var(--u) * 4.4); padding: 0; }
 
   /* overlays */
-  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  .overlay { position: fixed; left: 0; top: 0; width: var(--w); height: var(--h); z-index: 10; display: flex; align-items: center; justify-content: center;
     background: rgba(10, 12, 16, .94); text-align: center; padding: 24px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px;
-    min-width: 260px; max-width: 420px; font-size: 16px; }
+    min-width: 260px; max-width: 420px; font-size: 16px;
+    max-height: calc(var(--h) - 32px); overflow-y: auto; touch-action: pan-y; }
   .card h2 { margin: 0 0 12px; font-size: 18px; }
   .card label { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 12px 0; }
   .card button, .card select { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
     background: var(--panel2); color: var(--fg); }
   .card input[type=checkbox] { width: 22px; height: 22px; }
   #rotate { display: none; z-index: 20; font-size: 20px; }
-  @media (orientation: portrait) { #rotate { display: flex; } }
+  body.portrait #rotate { display: flex; }  /* toggled from the measured size, see fitViewport() */
 </style>
 </head>
 <body>
@@ -157,6 +171,44 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const BTN = ["a","b","x","y","lb","rb","back","start","guide","ls","rs","up","down","left","right"];
 const BIT = Object.fromEntries(BTN.map((n, i) => [n, 1 << i]));
 const state = { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 };
+
+/* ---------- fit to the visible screen ---------- */
+// Measure what is really visible and size everything from that.
+function fitViewport() {
+  const vv = window.visualViewport;
+  const cand = (v) => (v && v > 0 ? v : Infinity);
+  const w = Math.min(cand(window.innerWidth), cand(vv && vv.width), cand(document.documentElement.clientWidth));
+  const h = Math.min(cand(window.innerHeight), cand(vv && vv.height), cand(document.documentElement.clientHeight));
+  if (!isFinite(w) || !isFinite(h)) return;
+  const rs = document.documentElement.style;
+  rs.setProperty("--w", w + "px");
+  rs.setProperty("--h", h + "px");
+  const pad = $("#pad").getBoundingClientRect();  // already minus safe-area insets
+  rs.setProperty("--u", Math.max(1, Math.min(pad.height / 100, pad.width / 200)) + "px");
+  document.body.classList.toggle("portrait", h > w);
+}
+let fitTimers = [];
+function scheduleFit() {  // browsers report the final size late after rotate / address-bar changes
+  fitViewport();
+  fitTimers.forEach(clearTimeout);
+  fitTimers = [60, 250, 600, 1200].map(ms => setTimeout(fitViewport, ms));
+}
+window.addEventListener("resize", scheduleFit);
+window.addEventListener("orientationchange", scheduleFit);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleFit);
+document.addEventListener("fullscreenchange", scheduleFit);
+document.addEventListener("webkitfullscreenchange", scheduleFit);
+scheduleFit();
+
+/* ---------- safety net: never leave a control stuck ---------- */
+// If a pointerup/pointercancel is ever lost, a control would think a finger is
+// still on it and ignore every later touch. Each control registers a reset().
+const resetters = [];
+function releaseAll() { resetters.forEach(fn => fn()); }
+window.addEventListener("touchend", e => { if (e.touches.length === 0) releaseAll(); }, { passive: true });
+window.addEventListener("touchcancel", e => { if (e.touches.length === 0) releaseAll(); }, { passive: true });
+window.addEventListener("blur", releaseAll);
+window.addEventListener("pagehide", releaseAll);
 
 /* ---------- settings ---------- */
 const settings = { haptics: true, labels: "ps" };
@@ -228,6 +280,7 @@ function bindButton(el) {
   el.addEventListener("pointerup", release);
   el.addEventListener("pointercancel", release);
   el.addEventListener("lostpointercapture", release);
+  resetters.push(() => { if (pointers.size) { pointers.clear(); apply(); } });
 }
 document.querySelectorAll("[data-btn],[data-trig]").forEach(bindButton);
 
@@ -264,6 +317,7 @@ document.querySelectorAll("[data-btn],[data-trig]").forEach(bindButton);
   dpad.addEventListener("pointerup", end);
   dpad.addEventListener("pointercancel", end);
   dpad.addEventListener("lostpointercapture", end);
+  resetters.push(() => { if (pid !== null) { pid = null; set([]); } });
 })();
 
 /* ---------- analog sticks (double-tap + hold = stick click) ---------- */
@@ -311,6 +365,11 @@ function makeStick(el, kx, ky, clickBtn) {
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
   el.addEventListener("lostpointercapture", end);
+  resetters.push(() => {
+    if (pid === null) return;
+    pid = null; lastTap = 0;
+    setBtn(clickBtn, false); el.classList.remove("on"); apply(0, 0);
+  });
 }
 makeStick($("#lstick"), "lx", "ly", "ls");
 makeStick($("#rstick"), "rx", "ry", "rs");
@@ -366,7 +425,10 @@ setInterval(() => {
 }, 2000);
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { Object.assign(state, { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 }); queue(); }
+  if (document.hidden) {
+    releaseAll();
+    Object.assign(state, { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 }); queue();
+  } else scheduleFit();
 });
 document.addEventListener("contextmenu", e => e.preventDefault());
 
