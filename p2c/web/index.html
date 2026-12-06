@@ -139,7 +139,7 @@
     <div class="pill-btn" data-btn="start"></div>
   </div>
 
-  <div class="ctl util" style="left:50%;top:90%">
+  <div class="ctl util" style="left:calc(50% + var(--u) * 27);top:calc(7% + var(--u) * 3.2)">
     <button id="fsBtn" aria-label="Fullscreen">⛶</button>
     <button id="cfgBtn" aria-label="Settings">⚙</button>
   </div>
@@ -177,17 +177,22 @@ const state = { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 };
 function fitViewport() {
   const vv = window.visualViewport;
   const cand = (v) => (v && v > 0 ? v : Infinity);
-  const w = Math.min(cand(window.innerWidth), cand(vv && vv.width), cand(document.documentElement.clientWidth));
-  const h = Math.min(cand(window.innerHeight), cand(vv && vv.height), cand(document.documentElement.clientHeight));
+  let w = Math.min(cand(window.innerWidth), cand(vv && vv.width), cand(document.documentElement.clientWidth));
+  let h = Math.min(cand(window.innerHeight), cand(vv && vv.height), cand(document.documentElement.clientHeight));
   if (!isFinite(w) || !isFinite(h)) return;
+  // In landscape the visible height can never exceed the short side of the screen,
+  // even if the browser keeps reporting a stale (portrait-sized) layout height.
+  const shortSide = Math.min(screen.width, screen.height);
+  if (shortSide > 0 && w > shortSide) h = Math.min(h, shortSide);
   const rs = document.documentElement.style;
   rs.setProperty("--w", w + "px");
   rs.setProperty("--h", h + "px");
   const pad = $("#pad").getBoundingClientRect();  // already minus safe-area insets
   rs.setProperty("--u", Math.max(1, Math.min(pad.height / 100, pad.width / 200)) + "px");
   document.body.classList.toggle("portrait", h > w);
+  if (uiReady) renderStatus();
 }
-let fitTimers = [];
+let fitTimers = [], uiReady = false;  // uiReady: status pill & co. exist (set at the bottom)
 function scheduleFit() {  // browsers report the final size late after rotate / address-bar changes
   fitViewport();
   fitTimers.forEach(clearTimeout);
@@ -377,11 +382,14 @@ makeStick($("#rstick"), "rx", "ry", "rs");
 /* ---------- connection ---------- */
 const token = new URLSearchParams(location.search).get("token") || "";
 const statusEl = $("#status");
+const DEBUG = new URLSearchParams(location.search).has("debug");
 
 function renderStatus() {
   const open = ws && ws.readyState === 1;
   statusEl.className = "pill " + (open ? "ok" : "");
   statusEl.textContent = open ? `P${player} · ${pingMs ?? "–"} ms` : "connecting…";
+  if (DEBUG) statusEl.textContent += ` · ${Math.round($("#pad").clientWidth)}×${Math.round($("#pad").clientHeight)}`
+    + ` (vv ${Math.round(window.visualViewport ? window.visualViewport.height : 0)}, in ${window.innerHeight}, scr ${Math.min(screen.width, screen.height)})`;
 }
 function fatal(msg) {
   fatalMsg = msg;
@@ -454,6 +462,7 @@ $("#optLabels").value = settings.labels;
 $("#optLabels").onchange = e => { settings.labels = e.target.value; saveSettings(); applyLabels(); };
 
 applyLabels();
+uiReady = true;
 renderStatus();
 connect();
 </script>
