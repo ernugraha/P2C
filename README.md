@@ -1,126 +1,126 @@
 # P2C — Phone to Controller
 
-Ubah HP (atau tablet) jadi **gamepad virtual** untuk PC lewat Wi-Fi. Cara kerjanya mirip [Weylus](https://github.com/H-M-H/Weylus): buka app di PC, klik **Start**, lalu buka alamat yang muncul di browser HP. Tidak perlu install apa-apa di HP.
+Turn your phone (or tablet) into a **virtual gamepad** for your PC over Wi-Fi. It works much like [Weylus](https://github.com/H-M-H/Weylus): open the app on your PC, click **Start**, then open the address it shows in your phone's browser. Nothing to install on the phone.
 
 ```
- HP (browser)  ── WebSocket ──▶  P2C (Python)  ──▶  gamepad virtual  ──▶  game / emulator
- layar sentuh                     server aiohttp      Windows: ViGEmBus (Xbox 360 / XInput)
-                                                      Linux:   /dev/uinput (evdev)
+ Phone (browser) ── WebSocket ──▶  P2C (Python)  ──▶  virtual gamepad  ──▶  game / emulator
+ touch screen                      aiohttp server      Windows: ViGEmBus (Xbox 360 / XInput)
+                                                       Linux:   /dev/uinput (evdev)
 ```
 
-- Satu aplikasi Python untuk **Windows & Linux** (dual boot friendly).
-- Terdeteksi sebagai **controller Xbox 360 (XInput)**, jadi jalan di Dolphin, Steam, dan hampir semua game PC.
-- **Sampai 4 pemain**: setiap HP yang tersambung jadi controller sendiri.
-- Multi-touch penuh (stick + tombol sekaligus), D-pad 8 arah, L2/R2, getar (haptic) di HP.
-- Ada token rahasia di URL/QR supaya orang lain di Wi-Fi yang sama tidak bisa ikut main.
+- One Python app for **Windows and Linux** (dual-boot friendly).
+- Shows up as an **Xbox 360 (XInput) controller**, so it works with Dolphin, Steam and almost any PC game.
+- **Up to 4 players**: every phone that connects becomes its own controller.
+- Full multi-touch (sticks + buttons at the same time), 8-way D-pad, analog-style L2/R2, haptic feedback on the phone.
+- A secret token in the URL/QR code keeps other people on your Wi-Fi from joining in.
 
-## Instalasi
+## Installation
 
-Butuh Python 3.9+.
+Requires Python 3.9+.
 
 ```bash
-git clone https://github.com/<username-kamu>/P2C.git
+git clone https://github.com/<your-username>/P2C.git
 cd P2C
 pip install -e .
 ```
 
-Dependensi yang sesuai OS (`vgamepad` di Windows, `evdev` di Linux) ikut terpasang otomatis.
+The OS-specific dependency (`vgamepad` on Windows, `evdev` on Linux) is installed automatically.
 
 ### Windows
 
-1. Install driver **ViGEmBus**: <https://github.com/nefarius/ViGEmBus/releases>
-   (proyeknya sudah dihentikan pengembangnya, tapi masih berfungsi di Windows 10/11).
-2. Jalankan `p2c`. Kalau muncul peringatan Windows Firewall, izinkan untuk **jaringan privat**.
+1. Install the **ViGEmBus** driver: <https://github.com/nefarius/ViGEmBus/releases>
+   (the project is no longer maintained by its author, but it still works on Windows 10/11).
+2. Run `p2c`. If Windows Firewall asks, allow Python on **private networks**.
 
 ### Linux
 
 ```bash
 sudo modprobe uinput
-# supaya tidak perlu sudo, beri akses ke /dev/uinput:
+# to avoid needing sudo, give your user access to /dev/uinput:
 echo 'KERNEL=="uinput", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/99-p2c-uinput.rules
 sudo usermod -aG input $USER
 sudo udevadm control --reload-rules && sudo udevadm trigger
-# lalu logout/login (atau reboot). Untuk autoload saat boot:
+# then log out and back in (or reboot). To load the module on every boot:
 echo uinput | sudo tee /etc/modules-load.d/uinput.conf
 ```
 
-Untuk jendela GUI butuh Tk: `sudo apt install python3-tk` (Debian/Ubuntu) atau `sudo pacman -S tk` (Arch).
-Kalau `pip install evdev` gagal build, install dulu `python3-dev` dan compiler (`build-essential`).
-Tanpa Tk, P2C otomatis jalan di mode terminal.
+The GUI window needs Tk: `sudo apt install python3-tk` (Debian/Ubuntu) or `sudo pacman -S tk` (Arch).
+If `pip install evdev` fails to build, install `python3-dev` and a compiler (`build-essential`) first.
+Without Tk, P2C automatically falls back to terminal mode.
 
-## Cara pakai
+## Usage
 
 ```bash
-p2c              # jendela GUI
-p2c --cli        # mode terminal (menampilkan URL + QR di terminal)
-python -m p2c    # sama saja, tanpa perlu `pip install`
+p2c              # GUI window
+p2c --cli        # terminal mode (prints the URL + a QR code)
+python -m p2c    # same thing, no `pip install` needed
 ```
 
-1. Klik **Start**. Muncul URL seperti `http://192.168.1.5:8080/?token=aB3dE9xQ` dan QR code.
-2. Di HP (harus satu Wi-Fi dengan PC): scan QR atau ketik URL-nya di browser.
-3. Putar HP ke **landscape**, tekan ⛶ untuk fullscreen. Selesai, controller sudah aktif.
+1. Click **Start**. A URL like `http://192.168.1.5:8080/?token=aB3dE9xQ` and a QR code appear.
+2. On your phone (same Wi-Fi as the PC), scan the QR code or type the URL into the browser.
+3. Rotate the phone to **landscape** and tap ⛶ for fullscreen. That's it, the controller is live.
 
 **Tips**
-- **Stick click (L3/R3)**: tap stick sekali, lalu sentuh dan tahan lagi (double-tap + hold).
-- **⚙ Settings**: matikan getar, ganti label tombol PlayStation ↔ Xbox. Tata letak sama; ✕ = A, ○ = B, □ = X, △ = Y.
-- Indikator `P1 · 8 ms` di atas = nomor pemain dan latensi ping ke PC.
-- Latensi paling rendah: Wi-Fi 5 GHz, atau nyalakan hotspot HP lalu sambungkan PC ke sana (USB tethering juga bisa).
-- Layar HP bisa mati sendiri kalau lama tidak disentuh; naikkan *screen timeout* di pengaturan HP.
-- iPhone: getar dan fullscreen tidak didukung Safari. Pakai *Add to Home Screen* supaya tampil tanpa bar browser.
+- **Stick click (L3/R3)**: tap a stick once, then touch and hold it again (double-tap + hold).
+- **⚙ Settings**: turn vibration off, switch button labels between PlayStation and Xbox. The layout is the same: ✕ = A, ○ = B, □ = X, △ = Y.
+- The `P1 · 8 ms` badge at the top is your player number and the ping to the PC.
+- Lowest latency: 5 GHz Wi-Fi, or turn on your phone's hotspot and connect the PC to it (USB tethering works too).
+- The phone screen may turn off if you don't touch it for a while; raise the screen timeout in your phone's settings.
+- iPhone: Safari doesn't support vibration or fullscreen. Use *Add to Home Screen* to get rid of the browser bars.
 
-### Opsi command line
+### Command line options
 
-| Opsi | Fungsi |
+| Option | What it does |
 | --- | --- |
-| `--port 8080` | Port server |
-| `--host 0.0.0.0` | Alamat bind (default: semua interface) |
-| `--no-token` | Matikan token (siapa pun di jaringan bisa main — tidak disarankan) |
-| `--max-players 4` | Jumlah HP yang boleh tersambung |
-| `--backend auto\|windows\|linux\|dummy` | Pilih backend gamepad |
-| `-v` | Log debug |
+| `--port 8080` | Server port |
+| `--host 0.0.0.0` | Address to bind (default: all interfaces) |
+| `--no-token` | Disable the token (anyone on the network can play; not recommended) |
+| `--max-players 4` | How many phones may connect |
+| `--backend auto\|windows\|linux\|dummy` | Choose the gamepad backend |
+| `-v` | Debug logging |
 
-## Setting di Dolphin
+## Dolphin setup
 
-- **Windows**: Controllers → GameCube Controller Port 1 → *Standard Controller* → Configure. Pilih device `XInput/0/Gamepad`, lalu tekan **Default** atau petakan manual.
-- **Linux**: device-nya bernama `evdev/0/P2C Virtual Gamepad 1`.
+- **Windows**: Controllers → GameCube Controller Port 1 → *Standard Controller* → Configure. Pick the device `XInput/0/Gamepad`, then press **Default** or map the buttons manually.
+- **Linux**: the device is named `evdev/0/P2C Virtual Gamepad 1`.
 
-Cara cepat mengecek controller virtualnya hidup: di Windows buka `joy.cpl` (*Set up USB game controllers*); di Linux pakai `evtest` atau `jstest-gtk`.
+Quick way to check that the virtual controller is alive: on Windows open `joy.cpl` (*Set up USB game controllers*); on Linux use `evtest` or `jstest-gtk`.
 
 ## Troubleshooting
 
-| Masalah | Solusi |
+| Problem | Fix |
 | --- | --- |
-| HP tidak bisa membuka URL | Pastikan satu jaringan; izinkan Python di firewall; cek apakah Wi-Fi mengaktifkan *AP/client isolation* (umum di Wi-Fi publik/kampus); coba IP lain di dropdown *Network address*. |
-| "Wrong or missing token" | Scan ulang QR. Token baru dibuat setiap kali Start ditekan. |
-| "Could not create a virtual Xbox 360 controller" | ViGEmBus belum terpasang (lihat bagian Windows). |
-| "Cannot open /dev/uinput" | Lihat bagian *Linux*; untuk tes cepat jalankan dengan `sudo`. |
-| Tombol terasa telat | Pakai 5 GHz / hotspot HP; lihat angka ms di atas layar. |
+| The phone can't open the URL | Make sure both are on the same network; allow Python through the firewall; check whether the Wi-Fi has *AP/client isolation* enabled (common on public/campus Wi-Fi); try another IP in the *Network address* dropdown. |
+| "Wrong or missing token" | Scan the QR code again. A new token is generated every time you press Start. |
+| "Could not create a virtual Xbox 360 controller" | ViGEmBus isn't installed (see the Windows section). |
+| "Cannot open /dev/uinput" | See the *Linux* section; for a quick test, run with `sudo`. |
+| Buttons feel laggy | Use 5 GHz or your phone's hotspot; check the ms value at the top of the screen. |
 
-## Keamanan
+## Security
 
-P2C hanya untuk jaringan lokal. Lalu lintasnya tidak dienkripsi (HTTP/WS biasa) dan token hanya mencegah orang iseng di jaringan yang sama. Jangan buka port ini ke internet.
+P2C is meant for local networks only. Traffic is not encrypted (plain HTTP/WS) and the token only keeps casual users on the same network out. Do not expose this port to the internet.
 
-## Status & rencana
+## Status & roadmap
 
-Versi 0.1. Yang sudah teruji otomatis: server, protokol, dan halaman controller (multi-touch di Chrome terhadap backend uji). Backend Windows (vgamepad) dan Linux (uinput) ditulis sesuai dokumentasi masing-masing library, tapi perlu dicoba langsung di mesin nyata — laporkan lewat Issues kalau ada yang salah.
+Version 0.1. Automatically tested so far: the server, the protocol, and the controller page (multi-touch in Chrome against a test backend). The Windows (vgamepad) and Linux (uinput) backends were written against each library's documentation but still need testing on real machines; please open an issue if something is off.
 
-Ide berikutnya: getar balik (rumble) di Linux, emulasi DualShock 4 di Windows (vgamepad mendukungnya), gyro, HTTPS opsional, editor tata letak, dan paket `.exe` lewat PyInstaller.
+Ideas for later: rumble on Linux, DualShock 4 emulation on Windows (vgamepad supports it), gyro, optional HTTPS, a layout editor, and a `.exe` build via PyInstaller.
 
-## Pengembangan
+## Development
 
 ```bash
-python -m unittest -v     # tes server & protokol (pakai backend dummy)
+python -m unittest -v     # server & protocol tests (use the dummy backend)
 ```
 
-Struktur:
+Layout:
 
 ```
 p2c/
-  app.py        # CLI & pemilihan GUI/terminal
-  gui.py        # jendela Tk: Start/Stop, URL, QR
-  server.py     # aiohttp: halaman + WebSocket, satu pad per HP
-  protocol.py   # format pesan & bitmask tombol
-  netinfo.py    # cari IP LAN
-  pads/         # backend: windows.py (ViGEm), linux.py (uinput), dummy.py
-  web/index.html  # seluruh UI controller (HTML/CSS/JS, tanpa dependensi)
+  app.py          # CLI and GUI/terminal selection
+  gui.py          # Tk window: Start/Stop, URL, QR code
+  server.py       # aiohttp: page + WebSocket, one pad per phone
+  protocol.py     # message format and button bitmask
+  netinfo.py      # find the LAN IP
+  pads/           # backends: windows.py (ViGEm), linux.py (uinput), dummy.py
+  web/index.html  # the whole controller UI (HTML/CSS/JS, no dependencies)
 ```
