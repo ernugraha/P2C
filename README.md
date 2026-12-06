@@ -19,7 +19,7 @@ Turn your phone (or tablet) into a **virtual gamepad** for your PC over Wi-Fi. I
 Requires Python 3.9+.
 
 ```bash
-git clone https://github.com/<your-username>/P2C.git
+git clone https://github.com/ernugraha/P2C.git
 cd P2C
 pip install -e .
 ```
