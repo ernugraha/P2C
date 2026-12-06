@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111318">
+<link rel="icon" href="data:,">
+<title>P2C Controller</title>
+<style>
+  :root {
+    /* Everything is sized from --u so the layout scales with the screen. */
+    --u: min(1vh, 0.5vw);
+    --bg: #111318; --panel: #1b1f27; --panel2: #2a3040; --line: #3a4152;
+    --fg: #e8eaf0; --dim: #8b93a5; --accent: #4f8cff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+    font: calc(var(--u) * 3.4) system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden; overscroll-behavior: none; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  #pad { position: fixed; inset: 0; }
+  .ctl { position: absolute; transform: translate(-50%, -50%); }
+
+  /* status pill */
+  .pill { position: absolute; left: 50%; top: 7%; transform: translateX(-50%);
+    padding: calc(var(--u) * 1.2) calc(var(--u) * 3); border-radius: 99px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--dim);
+    font-size: calc(var(--u) * 3.2); white-space: nowrap; }
+  .pill::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 50%;
+    margin-right: .6em; background: #d9a441; }
+  .pill.ok::before { background: #4cc16b; }
+  .pill.bad::before { background: #e0605e; }
+
+  /* shoulders & triggers */
+  .shoulder { width: calc(var(--u) * 30); height: calc(var(--u) * 11); border-radius: calc(var(--u) * 3);
+    background: var(--panel); border: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600; color: var(--dim); font-size: calc(var(--u) * 3.4); }
+  .on.shoulder, .on.pill-btn { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* d-pad */
+  #dpad { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+  .arm, .hub { position: absolute; background: var(--panel2); border: 1px solid var(--line); }
+  .arm.up    { left: 33.3%; top: 0;    width: 33.4%; height: 36%; border-radius: 8px 8px 0 0; }
+  .arm.down  { left: 33.3%; bottom: 0; width: 33.4%; height: 36%; border-radius: 0 0 8px 8px; }
+  .arm.left  { top: 33.3%; left: 0;    height: 33.4%; width: 36%; border-radius: 8px 0 0 8px; }
+  .arm.right { top: 33.3%; right: 0;   height: 33.4%; width: 36%; border-radius: 0 8px 8px 0; }
+  .hub { left: 33.3%; top: 33.3%; width: 33.4%; height: 33.4%; border-radius: 0; border: none; }
+  .arm.on { background: var(--accent); }
+
+  /* sticks */
+  .stick { width: calc(var(--u) * 32); height: calc(var(--u) * 32); border-radius: 50%;
+    background: radial-gradient(circle, #151922 55%, #232938 100%); border: 2px solid var(--line); }
+  .knob { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 14); height: calc(var(--u) * 14);
+    border-radius: 50%; background: #3a4152; border: 2px solid #5a6378; transform: translate(-50%, -50%);
+    pointer-events: none; }
+  .stick.on .knob { background: var(--accent); border-color: #8db3ff; }
+
+  /* face buttons */
+  #faces { --btn: calc(var(--u) * 15); --gap: calc(var(--u) * 16);
+    width: calc(var(--gap) * 2 + var(--btn)); height: calc(var(--gap) * 2 + var(--btn)); }
+  .face { position: absolute; left: 50%; top: 50%; width: var(--btn); height: var(--btn); border-radius: 50%;
+    transform: translate(calc(-50% + var(--x) * var(--gap)), calc(-50% + var(--y) * var(--gap)));
+    background: var(--panel); border: 2px solid currentColor;
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--u) * 6.5); font-weight: 600; }
+  .face.on { background: #3b4358; }
+
+  /* centre buttons */
+  #mid { display: flex; gap: calc(var(--u) * 2.2); align-items: center; }
+  .pill-btn { padding: calc(var(--u) * 1.8) calc(var(--u) * 3); border-radius: 99px; background: var(--panel);
+    border: 1px solid var(--line); color: var(--dim); font-size: calc(var(--u) * 2.6); font-weight: 600;
+    letter-spacing: .04em; white-space: nowrap; }
+
+  /* util buttons */
+  .util { display: flex; gap: calc(var(--u) * 3); }
+  .util button { width: calc(var(--u) * 9); height: calc(var(--u) * 9); border-radius: 50%; border: 1px solid var(--line);
+    background: var(--panel); color: var(--dim); font-size: calc(var(--u) * 4.4); padding: 0; }
+
+  /* overlays */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 12, 16, .94); text-align: center; padding: 24px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px;
+    min-width: 260px; max-width: 420px; font-size: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 18px; }
+  .card label { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 12px 0; }
+  .card button, .card select { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--fg); }
+  .card input[type=checkbox] { width: 22px; height: 22px; }
+  #rotate { display: none; z-index: 20; font-size: 20px; }
+  @media (orientation: portrait) { #rotate { display: flex; } }
+</style>
+</head>
+<body>
+<div id="pad">
+  <div id="status" class="pill">connecting…</div>
+
+  <div class="ctl shoulder" data-trig="lt" style="left:11%;top:7%">L2</div>
+  <div class="ctl shoulder" data-btn="lb"  style="left:11%;top:19%">L1</div>
+  <div class="ctl shoulder" data-trig="rt" style="left:89%;top:7%">R2</div>
+  <div class="ctl shoulder" data-btn="rb"  style="left:89%;top:19%">R1</div>
+
+  <div id="dpad" class="ctl" style="left:13%;top:52%">
+    <i class="arm up"></i><i class="arm down"></i><i class="arm left"></i><i class="arm right"></i><i class="hub"></i>
+  </div>
+
+  <div id="lstick" class="ctl stick" style="left:28%;top:72%"><div class="knob"></div></div>
+  <div id="rstick" class="ctl stick" style="left:72%;top:72%"><div class="knob"></div></div>
+
+  <div id="faces" class="ctl" style="left:87%;top:52%">
+    <div class="face" data-btn="y" style="--x:0;--y:-1"></div>
+    <div class="face" data-btn="x" style="--x:-1;--y:0"></div>
+    <div class="face" data-btn="b" style="--x:1;--y:0"></div>
+    <div class="face" data-btn="a" style="--x:0;--y:1"></div>
+  </div>
+
+  <div id="mid" class="ctl" style="left:50%;top:30%">
+    <div class="pill-btn" data-btn="back"></div>
+    <div class="pill-btn" data-btn="guide"></div>
+    <div class="pill-btn" data-btn="start"></div>
+  </div>
+
+  <div class="ctl util" style="left:50%;top:90%">
+    <button id="fsBtn" aria-label="Fullscreen">⛶</button>
+    <button id="cfgBtn" aria-label="Settings">⚙</button>
+  </div>
+</div>
+
+<div id="cfg" class="overlay" hidden>
+  <div class="card">
+    <h2>Settings</h2>
+    <label>Vibration <input id="optHaptics" type="checkbox"></label>
+    <label>Button labels
+      <select id="optLabels"><option value="ps">PlayStation</option><option value="xbox">Xbox</option></select>
+    </label>
+    <p style="color:var(--dim);font-size:14px;margin:12px 0">Tip: double-tap a stick (tap, then touch and hold) to press L3 / R3.</p>
+    <button id="cfgClose">Done</button>
+  </div>
+</div>
+
+<div id="err" class="overlay" hidden>
+  <div class="card"><h2>Can't connect</h2><p id="errText"></p><button onclick="location.reload()">Retry</button></div>
+</div>
+
+<div id="rotate" class="overlay">Rotate your phone to landscape ⟳</div>
+
+<script>
+"use strict";
+const $ = (sel, root = document) => root.querySelector(sel);
+
+// Bit i of state.b == BTN[i]. Keep in sync with BUTTONS in protocol.py.
+const BTN = ["a","b","x","y","lb","rb","back","start","guide","ls","rs","up","down","left","right"];
+const BIT = Object.fromEntries(BTN.map((n, i) => [n, 1 << i]));
+const state = { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 };
+
+/* ---------- settings ---------- */
+const settings = { haptics: true, labels: "ps" };
+try { Object.assign(settings, JSON.parse(localStorage.getItem("p2c.settings") || "{}")); } catch {}
+function saveSettings() { try { localStorage.setItem("p2c.settings", JSON.stringify(settings)); } catch {} }
+
+const LABELS = {
+  ps:   { a: ["✕", "#7aa7e6"], b: ["○", "#ec6b6b"], x: ["□", "#e08fc7"], y: ["△", "#5fd0b0"],
+          back: "SHARE", guide: "PS", start: "OPTIONS" },
+  xbox: { a: ["A", "#5fc46a"], b: ["B", "#ec6b6b"], x: ["X", "#6a9bec"], y: ["Y", "#e6c14d"],
+          back: "VIEW", guide: "XBOX", start: "MENU" },
+};
+function applyLabels() {
+  const L = LABELS[settings.labels] || LABELS.ps;
+  document.querySelectorAll(".face").forEach(el => {
+    const [text, color] = L[el.dataset.btn];
+    el.textContent = text; el.style.color = color;
+  });
+  for (const n of ["back", "guide", "start"]) $(`.pill-btn[data-btn="${n}"]`).textContent = L[n];
+}
+
+function buzz() { if (settings.haptics && navigator.vibrate) navigator.vibrate(8); }
+
+/* ---------- sending ---------- */
+let ws = null, lastSent = "", lastAt = 0, timer = null, player = 0, pingMs = null, fatalMsg = null, retries = 0;
+
+function queue() {  // coalesce bursts of events, at most ~120 messages/s
+  if (timer !== null) return;
+  timer = setTimeout(flush, Math.max(0, 8 - (performance.now() - lastAt)));
+}
+function flush() {
+  timer = null;
+  if (!ws || ws.readyState !== 1) return;
+  const msg = JSON.stringify({ t: "s", ...state });
+  if (msg === lastSent) return;
+  lastSent = msg; lastAt = performance.now();
+  ws.send(msg);
+}
+
+function setBtn(name, down) {
+  const m = BIT[name], was = (state.b & m) !== 0;
+  if (down === was) return;
+  state.b = down ? (state.b | m) : (state.b & ~m);
+  if (down) buzz();
+  queue();
+}
+function setTrig(name, down) {
+  const v = down ? 1 : 0;
+  if (state[name] === v) return;
+  state[name] = v;
+  if (down) buzz();
+  queue();
+}
+
+/* ---------- buttons, shoulders, triggers ---------- */
+function bindButton(el) {
+  const pointers = new Set();  // several fingers may share one button
+  const apply = () => {
+    const on = pointers.size > 0;
+    el.classList.toggle("on", on);
+    if (el.dataset.btn) setBtn(el.dataset.btn, on); else setTrig(el.dataset.trig, on);
+  };
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    pointers.add(e.pointerId); apply();
+  });
+  const release = e => { if (pointers.delete(e.pointerId)) apply(); };
+  el.addEventListener("pointerup", release);
+  el.addEventListener("pointercancel", release);
+  el.addEventListener("lostpointercapture", release);
+}
+document.querySelectorAll("[data-btn],[data-trig]").forEach(bindButton);
+
+/* ---------- d-pad: one touch surface, 8 directions ---------- */
+(function () {
+  const dpad = $("#dpad");
+  const arms = { up: $(".arm.up", dpad), down: $(".arm.down", dpad), left: $(".arm.left", dpad), right: $(".arm.right", dpad) };
+  // sector index (angle / 45deg, 0 = right, clockwise because screen Y points down)
+  const SECTORS = { 0: ["right"], 1: ["right","down"], 2: ["down"], 3: ["left","down"], 4: ["left"],
+                    "-4": ["left"], "-3": ["left","up"], "-2": ["up"], "-1": ["right","up"] };
+  let pid = null;
+
+  function set(dirs) {
+    for (const d of ["up", "down", "left", "right"]) {
+      const on = dirs.includes(d);
+      setBtn(d, on); arms[d].classList.toggle("on", on);
+    }
+  }
+  function track(e) {
+    const r = dpad.getBoundingClientRect();
+    const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    if (Math.hypot(dx, dy) < 0.22) return set([]);
+    set(SECTORS[Math.round(Math.atan2(dy, dx) / (Math.PI / 4))] || []);
+  }
+  dpad.addEventListener("pointerdown", e => {
+    if (pid !== null) return;
+    e.preventDefault(); pid = e.pointerId;
+    try { dpad.setPointerCapture(pid); } catch {}
+    track(e);
+  });
+  dpad.addEventListener("pointermove", e => { if (e.pointerId === pid) track(e); });
+  const end = e => { if (e.pointerId === pid) { pid = null; set([]); } };
+  dpad.addEventListener("pointerup", end);
+  dpad.addEventListener("pointercancel", end);
+  dpad.addEventListener("lostpointercapture", end);
+})();
+
+/* ---------- analog sticks (double-tap + hold = stick click) ---------- */
+function makeStick(el, kx, ky, clickBtn) {
+  const knob = $(".knob", el);
+  let pid = null, cx = 0, cy = 0, travel = 1, downAt = 0, maxMag = 0, lastTap = 0;
+
+  function apply(vx, vy) {
+    state[kx] = +vx.toFixed(3);
+    state[ky] = +(-vy).toFixed(3);  // screen Y is down, pad Y is up
+    knob.style.transform = `translate(calc(-50% + ${vx * travel}px), calc(-50% + ${vy * travel}px))`;
+    queue();
+  }
+  function move(e) {
+    let dx = (e.clientX - cx) / travel, dy = (e.clientY - cy) / travel;
+    const mag = Math.hypot(dx, dy);
+    if (mag > 1) { dx /= mag; dy /= mag; }
+    maxMag = Math.max(maxMag, Math.min(mag, 1));
+    apply(dx, dy);
+  }
+  el.addEventListener("pointerdown", e => {
+    if (pid !== null) return;
+    e.preventDefault(); pid = e.pointerId;
+    try { el.setPointerCapture(pid); } catch {}
+    const r = el.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2; travel = r.width * 0.32;
+    const now = performance.now();
+    downAt = now; maxMag = 0;
+    el.classList.add("on");
+    if (now - lastTap < 300) setBtn(clickBtn, true);
+    move(e);
+  });
+  el.addEventListener("pointermove", e => { if (e.pointerId === pid) move(e); });
+  const end = e => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    const now = performance.now();
+    // Only a quick, nearly motionless touch counts as the first tap, so quickly
+    // re-grabbing the stick during play never clicks it by accident.
+    lastTap = (now - downAt < 220 && maxMag < 0.3) ? now : 0;
+    setBtn(clickBtn, false);
+    el.classList.remove("on");
+    apply(0, 0);
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("lostpointercapture", end);
+}
+makeStick($("#lstick"), "lx", "ly", "ls");
+makeStick($("#rstick"), "rx", "ry", "rs");
+
+/* ---------- connection ---------- */
+const token = new URLSearchParams(location.search).get("token") || "";
+const statusEl = $("#status");
+
+function renderStatus() {
+  const open = ws && ws.readyState === 1;
+  statusEl.className = "pill " + (open ? "ok" : "");
+  statusEl.textContent = open ? `P${player} · ${pingMs ?? "–"} ms` : "connecting…";
+}
+function fatal(msg) {
+  fatalMsg = msg;
+  $("#errText").textContent = msg;
+  $("#err").hidden = false;
+  statusEl.className = "pill bad"; statusEl.textContent = "error";
+}
+
+let rumbleTimer = null, rumbleStop = null;
+function rumble(l, s) {
+  clearInterval(rumbleTimer); clearTimeout(rumbleStop); rumbleTimer = rumbleStop = null;
+  if (!navigator.vibrate) return;
+  navigator.vibrate(0);
+  const i = Math.max(l, s) / 255;
+  if (!settings.haptics || i <= 0) return;
+  const on = Math.round(20 + 90 * i);  // vibrate() has no strength, so vary the duty cycle
+  const tick = () => navigator.vibrate([on, 120 - on]);
+  tick(); rumbleTimer = setInterval(tick, 120);
+  rumbleStop = setTimeout(() => rumble(0, 0), 3000);  // failsafe if the "stop" message is lost
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws.onopen = () => { retries = 0; lastSent = ""; flush(); renderStatus(); };
+  ws.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === "hello") { player = m.player; renderStatus(); }
+    else if (m.t === "pong") { pingMs = Math.round(performance.now() - m.ts); renderStatus(); }
+    else if (m.t === "rumble") rumble(m.l, m.s);
+    else if (m.t === "error") fatal(m.msg);
+  };
+  ws.onclose = () => {
+    renderStatus();
+    if (fatalMsg) return;
+    setTimeout(connect, Math.min(3000, 400 * ++retries));
+  };
+}
+setInterval(() => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "ping", ts: performance.now() }));
+}, 2000);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { Object.assign(state, { b: 0, lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0 }); queue(); }
+});
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+/* ---------- fullscreen & settings ---------- */
+const root = document.documentElement;
+const canFs = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+if (!canFs) $("#fsBtn").hidden = true;
+$("#fsBtn").onclick = async () => {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else {
+      await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      try { await screen.orientation.lock("landscape"); } catch {}
+    }
+  } catch {}
+};
+$("#cfgBtn").onclick = () => { $("#cfg").hidden = false; };
+$("#cfgClose").onclick = () => { $("#cfg").hidden = true; };
+$("#optHaptics").checked = settings.haptics;
+$("#optHaptics").onchange = e => { settings.haptics = e.target.checked; saveSettings(); };
+$("#optLabels").value = settings.labels;
+$("#optLabels").onchange = e => { settings.labels = e.target.value; saveSettings(); applyLabels(); };
+
+applyLabels();
+renderStatus();
+connect();
+</script>
+</body>
+</html>

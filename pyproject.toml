@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "p2c"
+version = "0.1.0"
+description = "Phone to Controller - turn your phone into a virtual gamepad over Wi-Fi"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "aiohttp>=3.9",
+    "qrcode>=7.4",
+    "vgamepad>=0.1.0; sys_platform == 'win32'",
+    "evdev>=1.6; sys_platform == 'linux'",
+]
+
+[project.scripts]
+p2c = "p2c.app:main"
+
+[tool.setuptools]
+packages = ["p2c", "p2c.pads"]
+
+[tool.setuptools.package-data]
+p2c = ["web/*.html"]
